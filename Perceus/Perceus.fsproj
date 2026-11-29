@@ -20,6 +20,8 @@
     <Compile Include="Advancement.fs" />
     <Compile Include="Update.fs" />
     <Compile Include="Init.fs" />
+    <Compile Include="IncomingEventRunner.fs" />
+    <Compile Include="TestHelpers.fs" />
     <Compile Include="Tests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>

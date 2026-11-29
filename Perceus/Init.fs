@@ -1,6 +1,6 @@
 module Init
 
-let initialize sourceExpr functions stepleftlimit =
+let initialize sourceExpr functions =
     let state: Runtime.State =
         { Heap = heap.empty
           HeapNow = signalStore.empty

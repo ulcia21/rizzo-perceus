@@ -1,18 +1,31 @@
 ﻿// For more information see https://aka.ms/fsharp-console-apps
 module Perceus
+module Test = TestHelpers
 
+Test.runElaboratorTest "Elaborator: variable" Tests.testVar
 
-Tests.run "variable" Tests.testVar
+Test.runElaboratorTest "Elaborator: lambda used" Tests.testLambdaUsed
+// Expected: Lambda ([],Varr "x", Var (Varr "x"))
 
-Tests.run "lambda used" Tests.testLambdaUsed
-// Expected: Lambda (Varr "x", Var (Varr "x"))
+Test.runElaboratorTest "Elaborator: lambda unused" Tests.testLambdaUnused
+// Expected: Lambda ([],Varr "x", Drop (Varr "x", Lambda (Varr "y", Var (Varr "y"))))
 
-Tests.run "lambda unused" Tests.testLambdaUnused
-// Expected: Lambda (Varr "x", Drop (Varr "x", Lambda (Varr "y", Var (Varr "y"))))
-
-Tests.run "application" Tests.testApp
+Test.runElaboratorTest "Elaborator: application" Tests.testApp
 // Expected: App (Var (Varr "f"), Var (Varr "x"))
+
+Test.runElaboratorTest "Elaborator: testLambdaWithCaptures" Tests.testLambdaWithCaptures
+
+Test.runElaboratorTest "Elaborator: map" Tests.testMap
 
 Tests.runIdentityFunctionTest ()
 
 Tests.runMapTest ()
+
+Tests.runApplyWhenVTest()
+
+Tests.runDelayedMapTest()
+
+
+Tests.runDelayedMapTest2()
+
+Tests.runTwoEventsTest()

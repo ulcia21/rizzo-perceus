@@ -386,6 +386,7 @@ let rec runWithLimit stepleftlimit expr (state: R.State) =
 
         let expr', state' =
             reduce expr state
+        // printfn "\nHeap: %d entries" (Map.count state.Heap) - debugging
 
         runWithLimit (stepleftlimit - 1) expr' state'
 
