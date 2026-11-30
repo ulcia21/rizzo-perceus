@@ -29,3 +29,5 @@ Tests.runDelayedMapTest()
 Tests.runDelayedMapTest2()
 
 Tests.runTwoEventsTest()
+
+Tests.runSwitchTest()

@@ -32,22 +32,7 @@ let getReference expr =
     | T.Var ref -> ref
     | _ -> raise (InterpreterError "expected a reference")
 
-let isExistential heapVal =
-    match heapVal with
-    | H.WaitingValue _ -> true
-    | H.NeverValue -> true
-    | H.ApplyWhenVValue _ -> true
-    | H.SyncValue _ -> true
-    | H.TailValue _ -> true
-    | H.WatchValue _ -> true
-    //add sync watch and tail here!!
-    | _ -> false
 
-let isUniversal heapVal =
-    match heapVal with
-    | H.DelayValue _ -> true
-    | H.DelayAppValue _ -> true
-    | _ -> false
 
 let rec dupMany references body =
     match references with
@@ -147,13 +132,17 @@ let rec reduce expr (state: R.State) =
                 | Some branch ->
                     let (T.Pattern(_, binders)) = branch.Pattern
 
-                    let variables =
-                        binders
-                        |> List.map (function
-                            | T.Variable x -> x
-                            | T.Wildcard -> raise (InterpreterError "Wildcard."))
+                    let bindings =
+                        List.zip binders fields
+                        |> List.choose (fun (binder, fieldRef) ->
+                            match binder with
+                            | T.Variable variable ->
+                                Some(variable, fieldRef)
+                            | T.Wildcard ->
+                                None)
 
-                    let replacements = List.zip variables fields |> Map.ofList
+                    let replacements =
+                        Map.ofList bindings
                     let body' = Substitution.substitute replacements branch.Body
                     let expr' = dupMany fields (T.Drop(ref, body'))
                     expr', state
@@ -227,18 +216,10 @@ let rec reduce expr (state: R.State) =
         match left, right with
         | T.Var leftRef, T.Var rightRef ->
             let leftEntry = H.lookup leftRef state.Heap
-
-            match isUniversal leftEntry.Value with
-            | true ->
-                let rightEntry = H.lookup rightRef state.Heap
-
-                match isExistential rightEntry.Value with
-                | true ->
-                    let ref, nextId' = newId state.NextId
-                    let newHeap = H.allocate ref (H.ApplyWhenVValue(leftRef, rightRef)) state.Heap
-                    T.Var ref, { state with Heap = newHeap; NextId = nextId' }
-                | _ -> raise (InterpreterError "Expected an existentially delayed operation for ApplyWhenV")
-            | _ -> raise (InterpreterError "Expected an universally delayed function for ApplyWhenV.")
+            let rightEntry = H.lookup rightRef state.Heap
+            let ref, nextId' = newId state.NextId
+            let newHeap = H.allocate ref (H.ApplyWhenVValue(leftRef, rightRef)) state.Heap
+            T.Var ref, { state with Heap = newHeap; NextId = nextId' }
         | T.Var _, _ -> //left side ready, right not yet
             let right', state' =
                 reduce right state
@@ -254,18 +235,11 @@ let rec reduce expr (state: R.State) =
         match left, right with
         | T.Var leftRef, T.Var rightRef ->
             let leftEntry = H.lookup leftRef state.Heap
+            let rightEntry = H.lookup rightRef state.Heap
+            let ref, nextId' = newId state.NextId
+            let newHeap = H.allocate ref (H.SyncValue(leftRef, rightRef)) state.Heap
+            T.Var ref, { state with Heap = newHeap; NextId = nextId' }
 
-            match isExistential leftEntry.Value with
-            | true ->
-                let rightEntry = H.lookup rightRef state.Heap
-
-                match isExistential rightEntry.Value with
-                | true ->
-                    let ref, nextId' = newId state.NextId
-                    let newHeap = H.allocate ref (H.SyncValue(leftRef, rightRef)) state.Heap
-                    T.Var ref, { state with Heap = newHeap; NextId = nextId' }
-                | _ -> raise (InterpreterError "Expected an existentially delayed operation for Sync")
-            | _ -> raise (InterpreterError "Expected an existentially delayed value for Sync.")
         | T.Var _, _ -> //left side ready, right not yet
             let right', state' =
                 reduce right state
@@ -281,17 +255,11 @@ let rec reduce expr (state: R.State) =
         | T.Var leftRef, T.Var rightRef ->
             let leftEntry = H.lookup leftRef state.Heap
 
-            match isUniversal leftEntry.Value with
-            | true ->
-                let rightEntry = H.lookup rightRef state.Heap
+            let rightEntry = H.lookup rightRef state.Heap
 
-                match isUniversal rightEntry.Value with
-                | true ->
-                    let ref, nextId' = newId state.NextId
-                    let newHeap = H.allocate ref (H.DelayAppValue(leftRef, rightRef)) state.Heap
-                    T.Var ref, { state with Heap = newHeap; NextId = nextId' }
-                | _ -> raise (InterpreterError "Expected an universally delayed operation for ApplyLater")
-            | _ -> raise (InterpreterError "Expected an universally delayed function for ApplyLater.")
+            let ref, nextId' = newId state.NextId
+            let newHeap = H.allocate ref (H.DelayAppValue(leftRef, rightRef)) state.Heap
+            T.Var ref, { state with Heap = newHeap; NextId = nextId' }
         | T.Var _, _ -> //left side ready, right not yet
             let right', state' =
                 reduce right state
@@ -307,14 +275,11 @@ let rec reduce expr (state: R.State) =
         match left, right with
         | T.Var leftRef, T.Var rightRef ->
             let rightEntry = H.lookup rightRef state.Heap
+            let ref, nextId' = newId state.NextId
+            let newHeapNow = Sig.allocate ref leftRef rightRef false state.HeapNow
+            let newHeap = H.allocate ref H.SignalValue state.Heap
+            T.Var ref, { state with Heap = newHeap; HeapNow = newHeapNow; NextId = nextId' }
 
-            match isExistential rightEntry.Value with
-            | true ->
-                let ref, nextId' = newId state.NextId
-                let newHeapNow = Sig.allocate ref leftRef rightRef false state.HeapNow
-                let newHeap = H.allocate ref H.SignalValue state.Heap
-                T.Var ref, { state with Heap = newHeap; HeapNow = newHeapNow; NextId = nextId' }
-            | false -> raise (InterpreterError "Expected an existentially delayed operation for SignalCons")
         | T.Var _, _ ->
             let (right': Target.Expr), state' =
                 reduce right state

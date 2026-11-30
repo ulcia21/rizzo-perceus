@@ -217,6 +217,9 @@ let runDelayedMapTest () =
 
 // =================== Tests for the whole thing ======================
 
+let one = S.Cons(S.Constructor "Succ", [zero])
+
+let two = S.Cons(S.Constructor "Succ", [one])
 
 //There is a signal whose future waits for channel 'c'. The event comes on signal c carring [0,0]
 let runDelayedMapTest2 () = 
@@ -303,9 +306,6 @@ let runTwoEventsTest () =
     let firstChannel = Test.findChannel signal1.Future state.Heap
     let secondChannel = Test.findChannel signal2.Future state.Heap
 
-    let one = S.Cons(S.Constructor "Succ", [zero])
-
-    let two = S.Cons(S.Constructor "Succ", [one])
 
     // round 1
 
@@ -380,3 +380,226 @@ let runTwoEventsTest () =
 
 //signal constructed and then no longer used
 // swithch that switches behaviour of the signal and after the switch the first one should be garbage collected
+
+//Test:
+// Create an old signal starting with 0.
+// Use switch to follow it.
+// Send an old-channel event carrying 1 and check that the output becomes 1.
+// Trigger a replacement signal starting at 2.
+// Check that the old signal is released, even though it was still waiting for input.
+// Send a new-channel event carrying 3 and check that the output becomes 3.
+
+let runSwitchTest() = 
+    
+    let s = S.Varr "signal"
+    let s2 = S.Varr "signalDelayedReplacement"
+    let result = S.Varr "result"
+    let l = S.Varr "switchOneResult"
+    let xs = S.Varr "switchNextSignal"
+    let replacement = S.Varr "switchReplacement"
+    let p = S.Varr "switchBothResults"
+    let ignored = S.Varr "switchIgnoredSignal"
+    let bothReplacement = S.Varr "switchBothReplacement"
+
+
+    let switchDefinition = 
+        
+        let continuation =
+            S.Lambda(result,
+                S.Match(result,
+                    [ { Pattern = S.Pattern(S.Constructor "Inl", [S.Variable l])
+                        Body =
+                            S.Match(l,
+                                [ { Pattern = S.Pattern(S.Constructor "Inl", [S.Variable xs])
+                                    Body =
+                                        S.App(
+                                            S.App(S.Function "switch", S.Var xs),
+                                            S.Var s2) }
+                                  { Pattern = S.Pattern(S.Constructor "Inr", [S.Variable replacement])
+                                    Body = S.Var replacement } ]) }
+                      { Pattern = S.Pattern(S.Constructor "Inr", [S.Variable p])
+                        Body =
+                            S.Match(p,
+                                [ { Pattern =
+                                        S.Pattern(S.Constructor "Pair",
+                                            [S.Variable ignored; S.Variable bothReplacement])
+                                    Body = S.Var bothReplacement } ]) } ])
+                        )
+        
+        S.Lambda (s,
+            S.Lambda(s2, 
+                S.SignalCons(
+                    S.Head(S.Var s),
+                    S.ApplyWhenV(
+                        S.Delay continuation,
+                        S.Sync(S.Tail(S.Var s), S.Var s2))
+
+                    )
+                ) 
+            )
+
+    let switchFunctions = Map.ofList["switch", elaborate switchDefinition]
+
+    let three = S.Cons(S.Constructor "Succ", [two])
+
+    let oldChannel= S.Varr "oldChannel"
+    let oldIncoming= S.Varr "oldIncoming"
+    let newIncoming = S.Varr "newIncoming"
+    let trigger = S.Varr "trigger"
+
+    // When a new number arrives on old channel produce a signal whose current value is that value and future in nextFuture
+    let receiveOld nextFuture = 
+        S.ApplyWhenV(
+            S.Delay(S.Lambda (oldIncoming, S.SignalCons(S.Var oldIncoming , nextFuture ))), 
+            S.Wait (S.Var oldChannel)
+        )
+
+    // The old signal can receive two numbers.
+    // We switch away after the first, while it is still waiting.
+    let oldSignal = S.Let (oldChannel, S.Chan "oldChannel", S.SignalCons(zero, receiveOld (receiveOld S.Never )))
+
+    let newSignal = 
+        S.SignalCons(two, 
+            S.ApplyWhenV(
+                S.Delay(S.Lambda (newIncoming, S.SignalCons(S.Var newIncoming , S.Never ))), 
+                S.Wait (S.Chan "newChannel")
+            )
+        )
+
+    //trigger that requests the switch
+    let replace = S.ApplyWhenV(
+        S.Delay(S.Lambda(trigger, newSignal)), S.Wait ( S.Chan "switchChannel")
+    )
+
+    let source = S.App(S.App(S.Function "switch", oldSignal), replace)
+
+    let outputRef, state = Init.initialize source switchFunctions
+
+    let outputSignal =  Sig.lookup outputRef state.HeapNow
+
+    Test.expect
+        (Test.readNat state.Heap outputSignal.Current = 0)
+        "Expect the output signal to be initialized to 0"
+
+    printfn "\nInitial heap"
+    Test.printHeap state.Heap
+
+    let oldEntry =  List.find (fun (t:signalStore.SignalStoreEntry) -> t.Reference <> outputRef) state.HeapNow
+
+    let oldChannelRef = Test.findChannel oldEntry.Future state.Heap
+
+
+
+    // round 1 - event carrying one arrives on old channel
+
+    let state1 =
+        IncomingEventRunner.processEvent oldChannelRef one state
+
+    let old1 = Sig.lookup oldEntry.Reference state1.HeapNow
+    let output1 = Sig.lookup outputRef state1.HeapNow
+
+    Test.expect
+        (old1.Updated && output1.Updated)
+        "Round 1: the old signal and output signal should update"
+
+    Test.expect
+        (Test.readNat state1.Heap old1.Current = 1 && Test.readNat state1.Heap output1.Current = 1)
+        "Round 1: old signal received 1, and output signal is following"
+
+    Test.expect
+        (List.isEmpty state1.HeapEarlier)
+        "Round 1: HeapEarlier should be empty"
+
+    Test.expect
+        ((H.lookup old1.Future state1.Heap).Value <> H.NeverValue)
+        "The old signal should still have pending behaviour before switching"
+
+    printfn "\nROUND 1: old signal updated to 1, output signal is following (also updates to 1)"
+    Test.printHeap state1.Heap
+
+
+
+    // round 2 - unit value arrives on the swich channel and triggers the replacement
+
+    let switchChannelRef =
+        match (H.lookup output1.Future state1.Heap).Value with
+        | H.ApplyWhenVValue(_, argumentRef) ->
+            match (H.lookup argumentRef state1.Heap).Value with
+            | H.SyncValue(_, right) ->
+                Test.findChannel right state1.Heap
+            | _ ->
+                failwith "Expected SyncValue"
+        | _ ->
+            failwith "Expected ApplyWhenVValue"
+
+    let state2 =
+        IncomingEventRunner.processEvent switchChannelRef unitValue state1
+
+    let output2 = Sig.lookup outputRef state2.HeapNow
+
+    Test.expect
+        ( output2.Updated)
+        "Round 2: output signal should update"
+
+    Test.expect
+        (Test.readNat state2.Heap output2.Current = 2)
+        "Round 2: output should contain the replacement's initial value 2"
+
+    Test.expect
+        (List.isEmpty state2.HeapEarlier)
+        "Round 2: HeapEarlier should be empty"
+
+    
+    Test.expect
+        (not (Map.containsKey old1.Current state2.Heap)
+         && not (Map.containsKey old1.Future state2.Heap))
+        "Round 2: the old signal's old fields should be released"
+
+    Test.expect
+        (not (Map.containsKey oldEntry.Reference state2.Heap))
+        "Round 2: old signal should be removed from the heap"
+
+    Test.expect
+        (state2.HeapNow
+        |> List.forall (fun entry ->
+            entry.Reference <> oldEntry.Reference))
+        "Round 2: old signal should be removed from the signal store"
+
+    printfn "\nROUND 2: output switched to 2; old signal released"
+    Test.printHeap state2.Heap
+
+    // Round 3: send 3 on the replacement's channel.
+    let newChannelRef =
+        Test.findChannel output2.Future state2.Heap
+
+    let state3 =
+        IncomingEventRunner.processEvent newChannelRef three state2
+
+    let output3 =
+        Sig.lookup outputRef state3.HeapNow
+
+    Test.expect
+        output3.Updated
+        "Round 3: output signal should update"
+
+    Test.expect
+        (Test.readNat state3.Heap output3.Current = 3)
+        "Round 3: output should follow the new signal and contain 3"
+
+    Test.expect
+        (List.isEmpty state3.HeapEarlier)
+        "Round 3: HeapEarlier should be empty"
+
+    printfn "\nROUND 3: output follows the new channel and updates to 3"
+    Test.printHeap state3.Heap
+
+    
+
+    
+
+
+
+
+    
+    
+
