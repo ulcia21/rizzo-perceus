@@ -165,15 +165,26 @@ let rec translate (Delta: Set<S.Var>) (Gamma: Set<S.Var>) (expr: S.Expr) : T.Exp
 
     //[SMATCH]
     | S.Match(x, branches) ->
-        let GammaWithoutX = Set.difference Gamma (Set.singleton x) //???
+        let GammaWithoutX = Set.difference Gamma (Set.singleton x) 
 
+
+        // if we own x and a branch body uses it, keep a reference for the branches.
+        let keepX = 
+            Set.contains x Gamma 
+            && branches |> List.exists (fun branch ->
+                let freeInBranch = Set.difference (freeVarsExpr branch.Body) (boundVars branch.Pattern)
+                Set.contains x freeInBranch
+                )
+
+        let ownedForBranches = if keepX then Gamma else GammaWithoutX
+        
         let branches' =
 
             branches
             |> List.map (fun branch ->
                 let patternBoundVars = boundVars branch.Pattern
 
-                let branchOwned = unionDisjoint GammaWithoutX patternBoundVars
+                let branchOwned = unionDisjoint ownedForBranches patternBoundVars
 
                 let GammaI = Set.intersect branchOwned (freeVarsExpr branch.Body)
 
@@ -184,9 +195,14 @@ let rec translate (Delta: Set<S.Var>) (Gamma: Set<S.Var>) (expr: S.Expr) : T.Exp
                 { T.Pattern = toTargetPattern branch.Pattern
                   T.Body = body' })
 
-        let scrutineeOwned = Set.intersect Gamma (Set.singleton x)
 
-        let scrutinee' = translate Delta scrutineeOwned (S.Var x)
+        let scrutinee' = 
+            if keepX then
+                let targetX = toTargetVar x
+                T.Dup(targetX, T.Var targetX)
+            else    
+                let scrutineeOwned = Set.intersect Gamma (Set.singleton x)
+                translate Delta scrutineeOwned (S.Var x)
 
         T.MatchExpr(scrutinee', branches')
 

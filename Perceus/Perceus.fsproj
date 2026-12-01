@@ -8,22 +8,22 @@
   <ItemGroup>
     <Compile Include="Source.fs" />
     <Compile Include="Target.fs" />
-    <Compile Include="MultiSet.fs" />
-    <Compile Include="FreeAndBoundVars.fs" />
-    <Compile Include="Elaborator.fs" />
-    <Compile Include="Heap.fs" />
-    <Compile Include="signalStore.fs" />
-    <Compile Include="Runtime.fs" />
-    <Compile Include="Substitution.fs" />
-    <Compile Include="Ticking.fs" />
-    <Compile Include="Interpreter.fs" />
-    <Compile Include="Advancement.fs" />
-    <Compile Include="Update.fs" />
-    <Compile Include="Init.fs" />
-    <Compile Include="IncomingEventRunner.fs" />
-    <Compile Include="TestHelpers.fs" />
-    <Compile Include="Tests.fs" />
-    <Compile Include="Program.fs" />
+    <Compile Include="Elaborator/MultiSet.fs" />
+    <Compile Include="Elaborator/FreeAndBoundVars.fs" />
+    <Compile Include="Elaborator/Elaborator.fs" />
+    <Compile Include="Interpreter/Heap.fs" />
+    <Compile Include="Interpreter/signalStore.fs" />
+    <Compile Include="Interpreter/Runtime.fs" />
+    <Compile Include="Interpreter/Substitution.fs" />
+    <Compile Include="Reactive/Ticking.fs" />
+    <Compile Include="Interpreter/Interpreter.fs" />
+    <Compile Include="Reactive/Advancement.fs" />
+    <Compile Include="Reactive/Update.fs" />
+    <Compile Include="Running/Init.fs" />
+    <Compile Include="Running/IncomingEventRunner.fs" />
+    <Compile Include="Tests/TestHelpers.fs" />
+    <Compile Include="Tests/Tests.fs" />
+    <Compile Include="Running/Program.fs" />
   </ItemGroup>
 
 </Project>
