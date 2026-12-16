@@ -60,13 +60,13 @@ let rec advance ref (event:Inter.IncomingEvent) (state: R.State) =
             resultRef, state'
         | _ -> raise (AdvanceError "Watch expected Inl value with one field")
     | H.ApplyWhenVValue(functionRef, argRef) -> 
-        let _, state' = Interpreter.run (T.Dup(argRef, T.Var argRef )) state
-        let argAdvancedRef, state'' = advance argRef event state'
+        let state = {state with Heap = H.dup argRef state.Heap}
+        let argAdvancedRef, state = advance argRef event state
 
-        let _, state''' = Interpreter.run (T.Dup(functionRef,T.Drop(ref, T.Var functionRef))) state''
-        let realFunctionRef, state'''' = evaluateUniversal functionRef state'''
+        let _, state = Interpreter.run (T.Dup(functionRef,T.Drop(ref, T.Var functionRef))) state
+        let realFunctionRef, state = evaluateUniversal functionRef state
 
-        Interpreter.run (T.App(T.Var realFunctionRef, T.Var argAdvancedRef)) state''''
+        Interpreter.run (T.App(T.Var realFunctionRef, T.Var argAdvancedRef)) state
 
     | H.SyncValue(left, right) -> 
         let leftTicked =  tic.ticked event.Channel left state.Heap state.HeapNow

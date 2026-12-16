@@ -296,7 +296,7 @@ let rec reduce expr (state: R.State) =
         | T.Var ref ->
             match (H.lookup ref state.Heap).Value with
             | H.SignalValue ->
-                let x = (Sig.lookup ref state.HeapNow)
+                let x = Sig.lookup ref state.HeapNow
                 T.Dup(x.Current, T.Drop(ref, T.Var x.Current)), state
             | _ -> raise (InterpreterError "Argument for Head is supposed to have a reference to signal")
         | _ ->

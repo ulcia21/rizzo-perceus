@@ -118,14 +118,7 @@ let rec translate (Delta: Set<S.Var>) (Gamma: Set<S.Var>) (expr: S.Expr) : T.Exp
             fail "No variable rule from Figure 8 applies."
 
     // [SAPP]
-    | S.App(e1, e2) ->
-        let Gamma2 = Set.intersect Gamma (freeVarsExpr e2)
-
-        let e1' = translate (unionDisjoint Delta Gamma2) (Set.difference Gamma Gamma2) e1
-
-        let e2' = translate Delta Gamma2 e2
-
-        T.App(e1', e2')
+    | S.App(e1, e2) -> transformInOrder T.App e1 e2
 
     // [SLAM] and [SLAM-D]
     | S.Lambda(x, body) ->
