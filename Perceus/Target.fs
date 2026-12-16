@@ -16,6 +16,7 @@ and Expr =
     | Chan of string
     | Never
     | Head of Expr
+    | BorrowedHead of Var
     | Tail of Expr
     | Wait of Expr
     | Watch of Expr

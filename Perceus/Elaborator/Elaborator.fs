@@ -93,7 +93,12 @@ let rec translate (Delta: Set<S.Var>) (Gamma: Set<S.Var>) (expr: S.Expr) : T.Exp
     //Rizzo specific operations with just one argument behaving like the constructor from Perceus
     | S.Chan name -> T.Chan name
     | S.Never -> T.Never
-    | S.Head t -> T.Head(translate Delta Gamma t)
+    | S.Head t ->
+        match t with
+            | S.Var x when Set.contains x Delta && Set.isEmpty Gamma ->
+                T.BorrowedHead(toTargetVar x)
+            | _ ->
+                T.Head(translate Delta Gamma t)
     | S.Tail t -> T.Tail(translate Delta Gamma t)
     | S.Wait t -> T.Wait(translate Delta Gamma t)
     | S.Watch t -> T.Watch(translate Delta Gamma t)

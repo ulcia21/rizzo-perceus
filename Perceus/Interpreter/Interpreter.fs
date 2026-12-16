@@ -305,6 +305,13 @@ let rec reduce expr (state: R.State) =
 
             T.Head t', state'
 
+    | T.BorrowedHead ref ->
+            match (H.lookup ref state.Heap).Value with
+            | H.SignalValue ->
+                let x = Sig.lookup ref state.HeapNow
+                T.Dup(x.Current, T.Var x.Current), state
+            | _ -> raise (InterpreterError "Argument for Head is supposed to have a reference to signal")
+
     | T.Tail t ->
         match t with
         | T.Var ref ->

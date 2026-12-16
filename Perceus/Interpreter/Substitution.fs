@@ -37,6 +37,7 @@ let rec substitute (replacements: Map<T.Var, T.Var>) expr =
     | T.Chan _ -> expr
     | T.Never -> expr
     | T.Head t -> T.Head(substitute replacements t)
+    | T.BorrowedHead x -> T.BorrowedHead(replace x)
     | T.Tail t -> T.Tail(substitute replacements t)
     | T.Wait t -> T.Wait(substitute replacements t)
     | T.Watch t -> T.Watch(substitute replacements t)
