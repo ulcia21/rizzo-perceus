@@ -17,6 +17,8 @@ Test.runElaboratorTest "Elaborator: testLambdaWithCaptures" Tests.testLambdaWith
 
 Test.runElaboratorTest "Elaborator: map" Tests.testMap
 
+Test.runElaboratorTest "Elaborator: mapSig" Tests.mapSignalDefinition
+
 Tests.runIdentityFunctionTest ()
 
 Tests.runMapTest ()
@@ -31,3 +33,6 @@ Tests.runDelayedMapTest2()
 Tests.runTwoEventsTest()
 
 Tests.runSwitchTest()
+
+
+Tests.runMapSignalTest()

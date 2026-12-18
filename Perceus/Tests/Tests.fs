@@ -21,6 +21,8 @@ let x = S.Varr "x"
 let y = S.Varr "y"
 let f = S.Varr "f"
 
+let s = S.Varr "s"
+
 let unitValue = S.Cons(S.Constructor "Unit", [])
 
 let emptyState: R.State = {
@@ -31,6 +33,7 @@ let emptyState: R.State = {
         Functions = Map.empty;
         }
 
+
 let mapDefinition =
     let nil = S.Cons(S.Constructor "Nil", [])
 
@@ -38,7 +41,7 @@ let mapDefinition =
         S.Cons(S.Constructor "Cons", [ head; tail ])
 
     S.Lambda(
-        S.Varr "f",
+        f,
         S.Lambda(
             S.Varr "xs",
             S.Match(
@@ -54,7 +57,19 @@ let mapDefinition =
         )
     )
 
+let mapSignalDefinition =
+
+    S.Lambda(f,
+        S.Lambda(s,
+            S.SignalCons(
+                S.App(S.Var f, S.Head(S.Var s)),
+                S.ApplyWhenV(
+                    S.Delay(S.App(S.Function "mapSig", S.Var f)),
+                    S.Tail(S.Var s)))))
+
 let mapFunctions: T.FunctionContext = Map.ofList [ "map", elaborate mapDefinition ]
+
+let mapSignalFunctions : T.FunctionContext = Map.ofList [ "mapSig", elaborate mapSignalDefinition ]
 
 
 let increment =
@@ -594,10 +609,94 @@ let runSwitchTest() =
     Test.printHeap state3.Heap
 
     
+let runMapSignalTest () =
+    let channel = S.Varr "channel"
+    let input = S.Varr "input"
 
-    
+    let receive name future =
+        let n = S.Varr name
 
+        S.ApplyWhenV(
+            S.Delay(
+                S.Lambda(n,
+                    S.SignalCons(S.Var n, future))),
+            S.Wait(S.Var channel))
 
+    let inputSignal =
+        S.Let(channel, S.Chan "input",
+            S.SignalCons(
+                zero,
+                receive "first" (receive "second" S.Never)))
+
+    let mapped =
+        S.App(
+            S.App(S.Function "mapSig", increment),
+            S.Var input)
+
+    let source =
+        S.Let(input, inputSignal,
+            S.Cons(
+                S.Constructor "Pair",
+                [S.Var input; mapped]))
+
+    let pairRef, initial =
+        Init.initialize source mapSignalFunctions
+
+    // Obtain references to both signals.
+    let inputRef, outputRef =
+        match Test.value pairRef initial.Heap with
+        | H.ConstructorValue(T.Constructor "Pair", [a; b]) ->
+            a, b
+        | _ ->
+            failwith "Expected a pair of signals"
+
+    // Find the channel on which the input signal waits.
+    let channelRef =
+        Test.findChannel
+            (Sig.lookup inputRef initial.HeapNow).Future
+            initial.Heap
+
+    // Print the runtime state and check both signals.
+    let check stage (state: R.State) expected =
+        printfn "\n=== mapSig %s ===" stage
+
+        Test.printHeap state.Heap
+        Test.printSignalStore state.HeapNow
+
+        let read r =
+            Test.readNat
+                state.Heap
+                (Sig.lookup r state.HeapNow).Current
+
+        let actual = read inputRef, read outputRef
+
+        Test.expect
+            (actual = expected)
+            (sprintf "Expected %A, got %A" expected actual)
+
+        Test.expect
+            (List.length state.HeapNow = 2)
+            "Expected only the input and mapped signals"
+
+        printfn "mapSig (input, output) = %A" actual
+
+    let succ n = S.Cons(S.Constructor "Succ", [n])
+    let five = succ (succ (succ two))
+
+    // Initialisation
+    check "after initialisation" initial (0, 1)
+
+    // First event
+    let afterFirst =
+        IncomingEventRunner.processEvent channelRef two initial
+
+    check "after receiving 2" afterFirst (2, 3)
+
+    // Second event
+    let afterSecond =
+        IncomingEventRunner.processEvent channelRef five afterFirst
+
+    check "after receiving 5" afterSecond (5, 6)
 
 
     

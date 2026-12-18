@@ -64,6 +64,17 @@ let printHeap (memory: H.Heap) =
 
     printfn "----------------\n"
 
+let printSignalStore (store: Sig.SignalStore) =
+    printfn "\nSignal store: %d entries" (List.length store)
+
+    for entry in store do
+        let (T.Varr reference) = entry.Reference
+        let (T.Varr current) = entry.Current
+        let (T.Varr future) = entry.Future
+
+        printfn "%s | Current = %s | Future = %s | Updated = %b"
+            reference current future entry.Updated
+
 // Read natural numbers and lists from the resulting heap.
 let rec readNat memory reference =
     match value reference memory with
