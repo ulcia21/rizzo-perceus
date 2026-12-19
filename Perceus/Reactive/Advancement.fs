@@ -6,8 +6,6 @@ module H = heap
 
 module Sig = signalStore
 
-module Inter = Interpreter
-
 module R = Runtime
 
 module tic = Ticking
@@ -18,17 +16,17 @@ exception AdvanceError of string
 let rec evaluateUniversal delayedRef (state: R.State) =
     match (H.lookup delayedRef state.Heap).Value with
     | H.DelayValue(captures, body) ->
-        let expr = Interpreter.dupMany captures (T.Drop(delayedRef, body))
+        let expr = Evaluator.dupMany captures (T.Drop(delayedRef, body))
 
-        Interpreter.run expr state
+        Evaluator.run expr state
         
     | H.DelayAppValue(left, right) ->
-        let expr' = Interpreter.dupMany [left; right] (T.Drop(delayedRef, T.Var left))
-        let _, newState = Interpreter.run expr' state
+        let expr' = Evaluator.dupMany [left; right] (T.Drop(delayedRef, T.Var left))
+        let _, newState = Evaluator.run expr' state
         let funLeft, state' = evaluateUniversal left newState
         let argRight, finalState = evaluateUniversal right state'
         
-        Interpreter.run (T.App(T.Var funLeft, T.Var argRight)) finalState
+        Evaluator.run (T.App(T.Var funLeft, T.Var argRight)) finalState
 
     | _ ->
         raise (
@@ -38,57 +36,57 @@ let rec evaluateUniversal delayedRef (state: R.State) =
 
 
 
-let rec advance ref (event:Inter.IncomingEvent) (state: R.State) =
+let rec advance ref (event:Evaluator.IncomingEvent) (state: R.State) =
     match (H.lookup ref (state.Heap)).Value with 
     | H.WaitingValue chanRef -> 
         match event.Channel = chanRef with
         | true -> 
             let newExpr = T.Dup (event.Value, T.Drop(ref, T.Var event.Value))
-            let resultRef, state'  = Interpreter.run newExpr state
+            let resultRef, state'  = Evaluator.run newExpr state
             resultRef, state'
         | false -> raise (AdvanceError "Provided wrong channel reference")
     | H.TailValue sigRef -> 
         let newExpr = T.Dup(sigRef, T.Drop(ref, T.Var sigRef))
-        let resultRef, state' = Interpreter.run newExpr state
+        let resultRef, state' = Evaluator.run newExpr state
         resultRef, state'
     | H.WatchValue sigRef ->    
         let x = Sig.lookup sigRef state.HeapNow
         match (H.lookup x.Current state.Heap).Value with
         | H.ConstructorValue(T.Constructor "Inl", [inlRef]) -> 
             let newExpr = T.Dup(inlRef, T.Drop(ref, T.Var inlRef))
-            let resultRef, state' = Interpreter.run newExpr state
+            let resultRef, state' = Evaluator.run newExpr state
             resultRef, state'
         | _ -> raise (AdvanceError "Watch expected Inl value with one field")
     | H.ApplyWhenVValue(functionRef, argRef) -> 
         let state = {state with Heap = H.dup argRef state.Heap}
         let argAdvancedRef, state = advance argRef event state
 
-        let _, state = Interpreter.run (T.Dup(functionRef,T.Drop(ref, T.Var functionRef))) state
+        let _, state = Evaluator.run (T.Dup(functionRef,T.Drop(ref, T.Var functionRef))) state
         let realFunctionRef, state = evaluateUniversal functionRef state
 
-        Interpreter.run (T.App(T.Var realFunctionRef, T.Var argAdvancedRef)) state
+        Evaluator.run (T.App(T.Var realFunctionRef, T.Var argAdvancedRef)) state
 
     | H.SyncValue(left, right) -> 
         let leftTicked =  tic.ticked event.Channel left state.Heap state.HeapNow
         let rightTicked =  tic.ticked event.Channel right state.Heap state.HeapNow
         match leftTicked, rightTicked with
         | true, true ->
-            let expr = Interpreter.dupMany [left; right] (T.Drop(ref, T.Var left))
-            let _, state' = Interpreter.run  expr state
+            let expr = Evaluator.dupMany [left; right] (T.Drop(ref, T.Var left))
+            let _, state' = Evaluator.run  expr state
             let advancedLeftValueRef, state'' = advance left event  state'
             let advancedRightValueRef, state''' = advance right event  state''
-            Interpreter.run  (T.Cons(T.Constructor "Inr",[ T.Cons(T.Constructor "Pair",[ T.Var advancedLeftValueRef; T.Var advancedRightValueRef ]) ])) state'''
+            Evaluator.run  (T.Cons(T.Constructor "Inr",[ T.Cons(T.Constructor "Pair",[ T.Var advancedLeftValueRef; T.Var advancedRightValueRef ]) ])) state'''
 
         | true, false -> 
             let newExpr = T.Dup(left, T.Drop(ref, T.Var left))
-            let _, state' = Interpreter.run  newExpr state
+            let _, state' = Evaluator.run  newExpr state
             let advancedValueRef, state'' = advance left event  state'
-            Interpreter.run  (T.Cons(T.Constructor "Inl",[ T.Cons(T.Constructor "Inl",[ T.Var advancedValueRef ]) ])) state''
+            Evaluator.run  (T.Cons(T.Constructor "Inl",[ T.Cons(T.Constructor "Inl",[ T.Var advancedValueRef ]) ])) state''
         | false, true -> 
             let newExpr = T.Dup(right, T.Drop(ref, T.Var right))
-            let _, state' = Interpreter.run  newExpr state
+            let _, state' = Evaluator.run  newExpr state
             let advancedValueRef, state'' = advance right event  state'
-            Interpreter.run  (T.Cons(T.Constructor "Inl",[ T.Cons(T.Constructor "Inr",[ T.Var advancedValueRef ]) ])) state''
+            Evaluator.run  (T.Cons(T.Constructor "Inl",[ T.Cons(T.Constructor "Inr",[ T.Var advancedValueRef ]) ])) state''
         | _ -> raise (AdvanceError "Nothing ticked!") 
 
     | _ -> raise (AdvanceError "bad")

@@ -1,4 +1,4 @@
-module Interpreter
+module Evaluator
 
 module T = Target
 

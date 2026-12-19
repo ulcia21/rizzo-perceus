@@ -11,12 +11,12 @@
     <Compile Include="Elaborator/MultiSet.fs" />
     <Compile Include="Elaborator/FreeAndBoundVars.fs" />
     <Compile Include="Elaborator/Elaborator.fs" />
-    <Compile Include="Interpreter/Heap.fs" />
-    <Compile Include="Interpreter/signalStore.fs" />
-    <Compile Include="Interpreter/Runtime.fs" />
-    <Compile Include="Interpreter/Substitution.fs" />
+    <Compile Include="Evaluator/Heap.fs" />
+    <Compile Include="Evaluator/SignalStore.fs" />
+    <Compile Include="Evaluator/Runtime.fs" />
+    <Compile Include="Evaluator/Substitution.fs" />
     <Compile Include="Reactive/Ticking.fs" />
-    <Compile Include="Interpreter/Interpreter.fs" />
+    <Compile Include="Evaluator/Evaluator.fs" />
     <Compile Include="Reactive/Advancement.fs" />
     <Compile Include="Reactive/Update.fs" />
     <Compile Include="Running/Init.fs" />

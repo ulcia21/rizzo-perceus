@@ -119,7 +119,7 @@ let runIdentityFunctionTest () =
     let state: R.State = {emptyState with Functions = functions}
 
     let result, memory=
-        Interpreter.runWithLimit 100 (elaborate source) state
+        Evaluator.runWithLimit 100 (elaborate source) state
 
     Test.expect (Test.value result memory.Heap = H.ConstructorValue(T.Constructor "Unit", [])) "Identity test failed"
     printfn "Interpreter: PASSED identity test. Applying identity function to unit results in heap: %A" memory.Heap
@@ -142,7 +142,7 @@ let runMapTest () =
     let state: R.State = {emptyState with Functions = mapFunctions}
 
     let result, memory =
-        Interpreter.runWithLimit 10000 target state
+        Evaluator.runWithLimit 10000 target state
 
     let resultReference = result
     let answer = Test.readList memory.Heap resultReference
@@ -171,19 +171,19 @@ let runApplyWhenVTest () =
     let state: R.State = {emptyState with Functions = mapFunctions}
 
     let result, memory =
-        Interpreter.runWithLimit 10000 target state
+        Evaluator.runWithLimit 10000 target state
 
     // finding channel that is already allocated in the Heap
     let channelRef = Test.findChannel result memory.Heap
 
     let inputRef, memoryWithInput =
-        Interpreter.run
+        Evaluator.run
             (T.Cons(T.Constructor "Zero", []))
             memory
 
     let event =     
-        {Interpreter.IncomingEvent.Channel =  channelRef
-         Interpreter.IncomingEvent.Value =  inputRef }
+        {Evaluator.IncomingEvent.Channel =  channelRef
+         Evaluator.IncomingEvent.Value =  inputRef }
 
     let advancedRef, advancedState = Advancement.advance result event memoryWithInput
 
@@ -204,16 +204,16 @@ let runDelayedMapTest () =
     let state: R.State = {emptyState with Functions = mapFunctions}
 
     let delayedRef, state =
-        Interpreter.run target state
+        Evaluator.run target state
 
     let channelRef = Test.findChannel delayedRef state.Heap
 
     let input = S.Cons(S.Constructor "Cons", [ zero; S.Cons(S.Constructor "Cons", [zero;nil])])
 
     let inputRef, state =
-        Interpreter.run (elaborate input) state
+        Evaluator.run (elaborate input) state
 
-    let event: Interpreter.IncomingEvent =
+    let event: Evaluator.IncomingEvent =
         { Channel = channelRef
           Value = inputRef }
 

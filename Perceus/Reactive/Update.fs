@@ -1,7 +1,6 @@
 module Update
 
 module T = Target
-module I = Interpreter
 module R = Runtime
 module tic = Ticking
 module A = Advancement
@@ -10,7 +9,7 @@ module Sig = signalStore
 exception UpdateError of string
 
 
-let updateOne (event: Interpreter.IncomingEvent) (state:Runtime.State) = 
+let updateOne (event: Evaluator.IncomingEvent) (state:Runtime.State) = 
     match state.HeapEarlier with
     | heapEntry::rest -> 
         match tic.ticked event.Channel heapEntry.Future state.Heap state.HeapNow with
@@ -18,19 +17,19 @@ let updateOne (event: Interpreter.IncomingEvent) (state:Runtime.State) =
             let updated = {heapEntry with Updated = false}
             {state with HeapEarlier = rest; HeapNow = state.HeapNow @ [updated]  }
         | true -> 
-            let _ , state' = Interpreter.run (T.Dup(heapEntry.Future, T.Var heapEntry.Future)) state
+            let _ , state' = Evaluator.run (T.Dup(heapEntry.Future, T.Var heapEntry.Future)) state
             let ref', state'' = A.advance heapEntry.Future event state'
             let newSignal = Sig.lookup  ref' state''.HeapNow
             
             // Duplicating references because for a while we have 2 signals pointing to the same reference
-            let protectFields = Interpreter.dupMany [newSignal.Current; newSignal.Future] (T.Var ref')
-            let _, state''' = Interpreter.run protectFields state''
+            let protectFields = Evaluator.dupMany [newSignal.Current; newSignal.Future] (T.Var ref')
+            let _, state''' = Evaluator.run protectFields state''
             let updated = {heapEntry with Updated = true; Future = newSignal.Future; Current = newSignal.Current}
             let updatedState = {state''' with HeapEarlier = rest; HeapNow = state'''.HeapNow @ [updated]  } 
             
             // Release the old fields and our ownership of the returned signal.
-            let cleanUp = Interpreter.dropMany [ heapEntry.Current; heapEntry.Future; ref' ](T.Var event.Value)
-            let _, finalState = Interpreter.run cleanUp updatedState
+            let cleanUp = Evaluator.dropMany [ heapEntry.Current; heapEntry.Future; ref' ](T.Var event.Value)
+            let _, finalState = Evaluator.run cleanUp updatedState
             finalState
     
     | [] -> state
@@ -51,12 +50,12 @@ let releaseReference reference  (state: Runtime.State) =
             state
         | _ ->
             if stepsLeft <= 0 then
-                raise (Interpreter.InterpreterError "Step limit reached during cleanup.")
+                raise (Evaluator.InterpreterError "Step limit reached during cleanup.")
             let expr', state' =
-                Interpreter.reduce expr state
+                Evaluator.reduce expr state
             finishCleanup (stepsLeft - 1) expr' state'
 
-    finishCleanup Interpreter.defaultStepLimit
+    finishCleanup Evaluator.defaultStepLimit
         (T.Drop(reference, T.Var reference))
         state
 

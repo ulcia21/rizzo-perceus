@@ -10,4 +10,4 @@ let initialize sourceExpr functions =
 
     let targetExpr = Elaborator.elaborate sourceExpr
 
-    Interpreter.run targetExpr state
+    Evaluator.run targetExpr state
