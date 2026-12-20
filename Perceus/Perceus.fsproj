@@ -8,7 +8,6 @@
   <ItemGroup>
     <Compile Include="Source.fs" />
     <Compile Include="Target.fs" />
-    <Compile Include="Elaborator/MultiSet.fs" />
     <Compile Include="Elaborator/FreeAndBoundVars.fs" />
     <Compile Include="Elaborator/Elaborator.fs" />
     <Compile Include="Evaluator/Heap.fs" />

@@ -348,7 +348,6 @@ let runTwoEventsTest () =
 
     // round 2
 
-    // Continue with state1, not the initial state.
     let state2 =
         IncomingEventRunner.processEvent secondChannel two state1
 
@@ -608,7 +607,8 @@ let runSwitchTest() =
     printfn "\nROUND 3: output follows the new channel and updates to 3"
     Test.printHeap state3.Heap
 
-    
+
+//Tests mapping the increment function over a signal initially containing 0 and receiving two consecutive inputs, 2 and 5, on the same channel.    
 let runMapSignalTest () =
     let channel = S.Varr "channel"
     let input = S.Varr "input"
@@ -699,6 +699,111 @@ let runMapSignalTest () =
     check "after receiving 5" afterSecond (5, 6)
 
 
+
+// Tests mapping the increment function over a continuously updating signal receiving one million alternating inputs of 1 and 0 on the same channel.
+let runLongMapSignalTest () =
+    let d = S.Varr "d"
+    let x = S.Varr "x"
+    let input = S.Varr "input"
+
+    // Continuously receive values and construct a signal.
+    let mkSigDefinition =
+        S.Lambda(d,
+            S.ApplyWhenV(
+                S.Delay(
+                    S.Lambda(x,
+                        S.SignalCons(S.Var x,
+                            S.App(S.Function "mkSig", S.Var d)))),
+                S.Var d))
+
+    let functions =
+        Map.add "mkSig" (elaborate mkSigDefinition) mapSignalFunctions
+
+    // Initially 0, then continuously receive inputs.
+    let inputSignal =
+        S.SignalCons(zero,
+            S.App(S.Function "mkSig", S.Wait(S.Chan "input")))
+
+    let mapped =
+        S.App(S.App(S.Function "mapSig", increment), S.Var input)
+
+    // Return both the original and mapped signals.
+    let source =
+        S.Let(input, inputSignal,
+            S.Cons(S.Constructor "Pair", [S.Var input; mapped]))
+
+    let pairRef, initial = Init.initialize source functions
+
+    let inputRef, outputRef =
+        match Test.value pairRef initial.Heap with
+        | H.ConstructorValue(T.Constructor "Pair", [a; b]) -> a, b
+        | _ -> failwith "Expected a pair of signals"
+
+    let channelRef =
+        Test.findChannel (Sig.lookup inputRef initial.HeapNow).Future initial.Heap
+
+    let waitRef =
+        match Test.value (Sig.lookup inputRef initial.HeapNow).Future initial.Heap with
+        | H.ApplyWhenVValue(_, w) -> w
+        | _ -> failwith "Expected a delayed application"
+
+    // Only print results at selected steps.
+    let checkpoints = set [0; 1; 10; 1_000; 100_000; 1_000_000]
+
+    let rec loop step (state: R.State) maximum =
+        let a = Sig.lookup inputRef state.HeapNow
+        let b = Sig.lookup outputRef state.HeapNow
+
+        // Check the current values of both signals.
+        let actual =
+            Test.readNat state.Heap a.Current,
+            Test.readNat state.Heap b.Current
+
+        let n = step % 2
+
+        if actual <> (n, n + 1) then
+            failwithf "Step %d: unexpected values %A" step actual
+
+        // Check the signal store.
+        if state.HeapNow.Length <> 2 || not state.HeapEarlier.IsEmpty then
+            failwithf "Step %d: unexpected signal store" step
+
+        // Check the heap size (13 is when value is 0)
+        let size = Map.count state.Heap
+
+        if size <> 13 + n then
+            failwithf "Step %d: unexpected heap size %d" step size
+
+        // Check the reference counts of all heap entries.
+        for KeyValue(r, entry) in state.Heap do
+            let expected =
+                if r = inputRef || r = a.Current || r = waitRef then
+                    2
+                else
+                    1
+
+            if entry.RefCount <> expected then
+                failwithf "Step %d: unexpected count at %A" step r
+
+        // Record the maximum observed heap size.
+        let peak = max maximum size
+
+        if Set.contains step checkpoints then
+            printfn "Step %d | values %A | heap %d | signals %d"
+                step actual size state.HeapNow.Length
+
+        // Alternate between inputs 1 and 0.
+        if step = 1_000_000 then
+            printfn "Maximum heap entries after a step: %d" peak
+        else
+            let value = if n = 0 then one else zero
+
+            let next =
+                IncomingEventRunner.processEvent channelRef value state
+
+            loop (step + 1) next peak
+
+    loop 0 initial 0
     
     
 

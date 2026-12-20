@@ -36,3 +36,5 @@ Tests.runSwitchTest()
 
 
 Tests.runMapSignalTest()
+
+Tests.runLongMapSignalTest()
