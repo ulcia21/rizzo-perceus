@@ -144,7 +144,8 @@ let rec reduce expr (state: R.State) =
                     let replacements =
                         Map.ofList bindings
                     let body' = Substitution.substitute replacements branch.Body
-                    let expr' = dupMany fields (T.Drop(ref, body'))
+                    let boundFields = List.map snd bindings
+                    let expr' = dupMany boundFields (T.Drop(ref, body'))
                     expr', state
             | _ -> raise (InterpreterError "Expected a constructor value for pattern matching.")
         | _ ->
